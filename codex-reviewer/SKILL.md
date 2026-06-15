@@ -70,6 +70,27 @@ final message, not CLI logs).
 
 Keep it tight: the hardened plan and what moved, not a transcript of every reply.
 
+## Context isolation (optional, recommended for long sessions)
+The loop above runs INLINE in the main session by default — fine in plan mode or a
+short session. But a 3-round loop pulls every Codex critique, temp-file read, and
+revision into the main context, which bloats a long planning session.
+
+When you want to keep the main context clean, dispatch the **entire loop into ONE
+subagent** via the Agent tool, then relay only what it returns:
+- **Model: Opus.** The revise step needs planning-grade judgement (`receiving-code-review`);
+  a cheaper model downgrades it. Spawning an Opus *subagent* does not switch the main
+  session model — it is a separate session.
+- **One subagent, not a fan-out.** This is context isolation, not parallel review —
+  the bounded "one review call per round" rule still holds inside it.
+- **Give it everything it needs to run standalone:** the current `PLAN` text and the
+  full procedure above (the review call, loop control, verdict parsing). It has its
+  own Bash, so it runs `codex exec` itself.
+- **It returns only the structured result** — final plan, changelog, verdict — nothing
+  else. The main session relays that to the user verbatim.
+
+Use inline for quick/plan-mode gates; use the subagent when the session is already
+context-heavy or the plan is large.
+
 ## Notes
 - `--skip-git-repo-check` only bypasses the "must be in a git repo" guard — it does
   not control code access. Codex reads the working tree by virtue of running inside
