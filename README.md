@@ -1,30 +1,35 @@
 # codex-reviewer
 
 A [Claude Code](https://claude.com/claude-code) skill that hands your freshly drafted
-implementation plan to **Codex (a GPT model)** for an independent, adversarial review —
-then auto-revises and re-checks in a short loop until the plan holds up.
+implementation plan to a **panel of Codex (GPT-5.5) reviewers** — three independent,
+lens-specialized critics run as parallel subagents — then auto-revises and re-checks in a
+short loop until the plan holds up.
 
-The point: a single model rationalizes past its own blind spots. A reviewer from a
-*different* model family doesn't share them. This skill gives your Claude planning a
-genuine outside opinion before you execute.
+The point: a single model rationalizes past its own blind spots, and a single reviewer
+looks at the plan from one angle. A panel from a *different* model family, each skeptic
+focused on a different failure mode, doesn't share them. This skill gives your Claude
+planning a genuine, multi-angle outside opinion before you execute.
 
 ## How it works
 
 1. You draft a plan (plan mode, a planning skill, or ad-hoc).
-2. The skill pipes the plan to the Codex CLI (`codex exec`) running as a **separate
-   process** under **your own Codex/ChatGPT subscription** — it spends Codex credits,
-   not Claude credits.
-3. Codex returns a critique ending in `VERDICT: SOLID` or `VERDICT: NEEDS_WORK` plus the
-   top fixes.
-4. Claude revises the plan from the feedback and re-submits — up to **3 rounds**, then
-   stops and shows you the hardened plan, a changelog of what changed, and the verdict.
+2. The skill fans out **three reviewer subagents in parallel**, each running the Codex
+   CLI (`codex exec`) as a **separate process** under **your own Codex/ChatGPT
+   subscription** (it spends Codex credits, not Claude credits). Each subagent reviews
+   through one lens: **L1 assumptions & goal · L2 completeness · L3 risk & reversibility**.
+3. Each lens returns a critique ending in `VERDICT: SOLID` or `VERDICT: NEEDS_WORK` plus
+   its top fixes. The skill merges them — **combined verdict is SOLID only if all three
+   lenses agree**, otherwise NEEDS_WORK.
+4. Claude revises the plan from the merged feedback and re-submits the panel — up to
+   **3 rounds**, then stops and shows you the hardened plan, a changelog of what changed,
+   and the verdict.
 
-The result always leads with a `Reviewed by Codex (gpt-5.5, OpenAI) · revised by Opus`
-attribution line and the per-round verdicts, so it's unmistakable that GPT‑5.5 — not
-Claude — did the critiquing. For long sessions the skill can run the whole loop inside a
-single isolation subagent to keep your main context clean; that subagent shows up as an
-**Opus** agent in the UI, but it only *drives* the loop — the review still comes from
-GPT‑5.5 via `codex exec` inside it.
+There is **one behaviour — a subagent-driven panel** — no modes or flags. The result
+always leads with a `Reviewed by Codex (gpt-5.5, OpenAI) across 3 lenses · revised by
+Opus` attribution line and the per-lens verdicts, so it's unmistakable that GPT‑5.5 — not
+Claude — did the critiquing. The reviewer subagents keep each codex transcript isolated in
+their own context and return only the distilled findings, so the panel hardens your plan
+without polluting your main session.
 
 It's bounded (max 3 rounds, with failure handling and strict verdict parsing) so it
 never loops forever, and it runs Codex in a **read-only sandbox** and treats the plan as
