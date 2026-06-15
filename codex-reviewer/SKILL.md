@@ -16,12 +16,18 @@ second reviewer catches blind spots a single planning pass rationalizes past.
 Skip if the user says skip, or for trivial single-step tasks.
 
 ## Prerequisite
-Codex CLI must be installed (`which codex`). If missing, tell the user
-`brew install codex` (or to skip the review) and stop — never fabricate a review.
+Codex CLI must be installed (`which codex`). If missing, tell the user to install
+it (`npm i -g @openai/codex`, or `brew install codex` on macOS) — or to skip the
+review — and stop. Never fabricate a review.
 
-This runs Codex as a **separate process** authenticated with the user's own
-Codex/ChatGPT subscription — it spends Codex credits, not Claude credits, and the
-review comes from a GPT model (`gpt-5.5`), giving a genuine outside perspective.
+Auth is via the user's **ChatGPT/Codex subscription** (`codex login`, a token
+login — no `OPENAI_API_KEY` required). If a `codex exec` call fails with an auth
+error, tell the user to run `codex login` and stop; do not treat it as plan criticism.
+
+This runs Codex as a **separate process** authenticated with that subscription —
+it spends Codex credits, not Claude credits, and the review comes from a GPT model
+(`gpt-5.5`), giving a genuine outside perspective. **GPT‑5.5 is the reviewer; Claude
+only reads its critique and revises.**
 The `-m gpt-5.5` pin matters: `gpt-5.5-codex`/`gpt-5-codex` are rejected on a
 ChatGPT-account login; plain `gpt-5.5` is the supported GPT-5.5 model.
 
@@ -64,8 +70,14 @@ final message, not CLI logs).
    `NEEDS_WORK` after round 3, stop anyway and surface the open concerns. Never loop forever.
 
 ## Output to the user
+Lead with attribution so it is unmistakable WHO reviewed — this is the proof the
+cross-model pass actually ran, and it must never be omitted:
+0. **Reviewer line** — `Reviewed by Codex (gpt-5.5, OpenAI) · revised by Opus`,
+   followed by the per-round verdicts, e.g. `R1 NEEDS_WORK → R2 NEEDS_WORK → R3 SOLID`.
+   Include at least one verbatim Codex finding so the GPT‑5.5 origin is visible, not asserted.
 1. **Final plan** — the revised `PLAN`.
-2. **What changed** — the `CHANGELOG` as a short bullet list.
+2. **What changed** — the `CHANGELOG` as a short bullet list, each item attributed
+   ("Codex flagged X → added step Y").
 3. **Verdict** — `SOLID in N rounds`, or `NEEDS_WORK after 3 — open concerns: …`.
 
 Keep it tight: the hardened plan and what moved, not a transcript of every reply.
@@ -77,16 +89,27 @@ revision into the main context, which bloats a long planning session.
 
 When you want to keep the main context clean, dispatch the **entire loop into ONE
 subagent** via the Agent tool, then relay only what it returns:
-- **Model: Opus.** The revise step needs planning-grade judgement (`receiving-code-review`);
-  a cheaper model downgrades it. Spawning an Opus *subagent* does not switch the main
-  session model — it is a separate session.
+- **Model: Opus — as the loop DRIVER, not the reviewer.** The revise step needs
+  planning-grade judgement (`receiving-code-review`); a cheaper model downgrades it.
+  Spawning an Opus *subagent* does not switch the main session model — it is a separate
+  session. **Critical:** this subagent shows up in the UI as an *Opus 4.8* agent, which
+  makes it look like Opus did the reviewing. It did not — Opus only drives the loop and
+  applies revisions; the critique still comes from **GPT‑5.5 via `codex exec`** inside it.
+- **Label the agent so the UI names Codex.** Give the Agent call a task description
+  like `Codex (gpt-5.5) review loop — <plan name>` so the chip reads as a Codex review,
+  not a generic Opus agent.
 - **One subagent, not a fan-out.** This is context isolation, not parallel review —
   the bounded "one review call per round" rule still holds inside it.
 - **Give it everything it needs to run standalone:** the current `PLAN` text and the
   full procedure above (the review call, loop control, verdict parsing). It has its
   own Bash, so it runs `codex exec` itself.
-- **It returns only the structured result** — final plan, changelog, verdict — nothing
-  else. The main session relays that to the user verbatim.
+- **It must return PROOF Codex ran, not just a verdict.** Because the agent appears as
+  *Opus* in the UI, a bare verdict leaves the user unsure whether GPT‑5.5 was actually
+  used. So the subagent returns, and the conductor relays verbatim: (1) the
+  `Reviewed by Codex (gpt-5.5, OpenAI) · revised by Opus` attribution line, (2) the
+  per-round verdicts, (3) at least one verbatim Codex finding, plus the structured
+  result (final plan, changelog, verdict). That visible evidence is what proves Codex
+  really reviewed inside the Opus wrapper — never collapse it to "done".
 
 Use inline for quick/plan-mode gates; use the subagent when the session is already
 context-heavy or the plan is large.

@@ -19,6 +19,13 @@ genuine outside opinion before you execute.
 4. Claude revises the plan from the feedback and re-submits — up to **3 rounds**, then
    stops and shows you the hardened plan, a changelog of what changed, and the verdict.
 
+The result always leads with a `Reviewed by Codex (gpt-5.5, OpenAI) · revised by Opus`
+attribution line and the per-round verdicts, so it's unmistakable that GPT‑5.5 — not
+Claude — did the critiquing. For long sessions the skill can run the whole loop inside a
+single isolation subagent to keep your main context clean; that subagent shows up as an
+**Opus** agent in the UI, but it only *drives* the loop — the review still comes from
+GPT‑5.5 via `codex exec` inside it.
+
 It's bounded (max 3 rounds, with failure handling and strict verdict parsing) so it
 never loops forever, and it runs Codex in a **read-only sandbox** and treats the plan as
 untrusted data, so a prompt-injected plan can't make the reviewer touch your filesystem.
@@ -26,7 +33,7 @@ untrusted data, so a prompt-injected plan can't make the reviewer touch your fil
 ## Requirements
 
 - [Claude Code](https://claude.com/claude-code)
-- [Codex CLI](https://github.com/openai/codex) (`brew install codex`), logged in.
+- [Codex CLI](https://github.com/openai/codex) (`npm i -g @openai/codex`, or `brew install codex` on macOS), logged in via `codex login`.
 
 ### A note on the model
 
